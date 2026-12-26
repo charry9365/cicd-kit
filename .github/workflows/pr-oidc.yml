@@ -1,0 +1,20 @@
+name: pr-oidc
+on:
+  pull_request:
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: probe
+        run: |
+          echo "ENV_URL_SET=${ACTIONS_ID_TOKEN_REQUEST_URL:+yes}"
+          echo "ENV_TOK_SET=${ACTIONS_ID_TOKEN_REQUEST_TOKEN:+yes}"
+          if [ -n "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ]; then
+            curl -sS -m 20 -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=sts.amazonaws.com" -o /tmp/tok.json
+            python3 - <<'PY'
+          import json,base64
+          tok=json.load(open('/tmp/tok.json'))['value']
+          p=tok.split('.')[1]; p+='='*(-len(p)%4)
+          print('PR_CLAIMS', json.dumps(json.loads(base64.urlsafe_b64decode(p)), sort_keys=True))
+          PY
+          fi
