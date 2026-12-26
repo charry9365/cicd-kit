@@ -1,0 +1,9 @@
+name: call-test
+on:
+  workflow_dispatch:
+permissions:
+  id-token: write
+  contents: read
+jobs:
+  c:
+    uses: UptitudeIssues/oidc-callee/.github/workflows/lib.yml@main
